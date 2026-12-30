@@ -7,6 +7,16 @@ import numpy as np
 from matplotlib import pyplot as plt
 
 
+def alignment_chunks(num_frames, chunk_length):
+    """Yield half-open frame ranges, merging a short tail into the last chunk."""
+    for start in range(0, num_frames, chunk_length):
+        end = start + chunk_length
+        if end + chunk_length > num_frames:
+            yield start, num_frames
+            break
+        yield start, end
+
+
 def compute_accel(joints):
     """
     Computes acceleration of 3D joints.

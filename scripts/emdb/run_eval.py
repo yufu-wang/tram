@@ -59,6 +59,9 @@ for root in tqdm(emdb):
     img_center = intr[:2, 2]
 
     valid = ann['good_frames_mask']
+    if not valid.any():
+        total_invalid += len(valid)
+        continue
     gender = ann['gender']
     poses_body = ann["smpl"]["poses_body"]
     poses_root = ann["smpl"]["poses_root"]
@@ -141,10 +144,7 @@ for root in tqdm(emdb):
     # <======= Evaluation on the global motion
     chunk_length = 100
     w_mpjpe, wa_mpjpe = [], []
-    for start in range(0, valid.sum() - chunk_length, chunk_length):
-        end = start + chunk_length
-        if start + 2 * chunk_length > valid.sum(): end = valid.sum() - 1
-        
+    for start, end in alignment_chunks(len(gt_j3d), chunk_length):
         target_j3d = gt_j3d[start:end].clone().cpu()
         pred_j3d = pred_j3d_w[start:end].clone().cpu()
         
