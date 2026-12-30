@@ -21,7 +21,7 @@ args = parser.parse_args()
 # File and folders
 file = args.video
 root = os.path.dirname(file)
-seq = os.path.basename(file).split('.')[0]
+seq = os.path.splitext(os.path.basename(file))[0]
 
 seq_folder = f'results/{seq}'
 img_folder = f'{seq_folder}/images'
