@@ -44,7 +44,10 @@ tracks = [tracks[tid[r]] for r in rank]
 print('Estimate HPS ...')
 model = get_hmr_vimo(checkpoint='data/pretrain/vimo_checkpoint.pth.tar')
 
+saved = 0
 for k, trk in enumerate(tracks):
+    if saved >= args.max_humans:
+        break
     valid = np.array([t['det'] for t in trk])
     boxes = np.concatenate([t['det_box'] for t in trk])
     frame = np.array([t['frame'] for t in trk])
@@ -53,6 +56,4 @@ for k, trk in enumerate(tracks):
     
     if results is not None:
         np.save(f'{hps_folder}/hps_track_{k}.npy', results)
-    
-    if k+1 >= args.max_humans:
-        break
+        saved += 1
