@@ -52,6 +52,11 @@ python scripts/estimate_camera.py --video "./another_video.mov" --static_camera
 # 2. Run 4D human capture with VIMO.
 python scripts/estimate_humans.py --video "./example_video.mov"
 
+# Optional after step 2, using your own trusted demo outputs (pickle).
+# Export 24 SMPL positions and rotations in world space, before display smoothing
+# and floor adjustment. See --help for array shapes and frame indexing.
+python scripts/export_world_joints.py results/example_video
+
 # 3. Put everything together. Render the output video.
 python scripts/visualize_tram.py --video "./example_video.mov"
 ```
