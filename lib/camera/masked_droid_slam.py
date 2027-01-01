@@ -13,7 +13,7 @@ from torchvision.transforms import Resize
 from droid import Droid
 from .slam_utils import slam_args, parser
 from .slam_utils import get_dimention, est_calib, image_stream, preprocess_masks
-from .est_scale import est_scale_hybrid
+from .est_scale import InvalidDepthError, est_scale_hybrid
 from ..utils.rotation_conversions import quaternion_to_matrix
 
 torch.multiprocessing.set_start_method('spawn')
@@ -69,15 +69,22 @@ def run_metric_slam(img_folder, masks=None, calib=None, is_static=False):
         t = tstamp[i]
         disp = disps[i]
         pred_depth = pred_depths[i]
-        slam_depth = 1/disp
+        slam_depth = np.divide(1., disp, out=np.zeros_like(disp),
+                               where=np.isfinite(disp) & (disp > 0))
         
         if masks is None:
             msk = None
         else:
             msk = masks[t].numpy()
 
-        scale = est_scale_hybrid(slam_depth, pred_depth, msk=msk)
+        try:
+            scale = est_scale_hybrid(slam_depth, pred_depth, msk=msk)
+        except InvalidDepthError:
+            # A fully masked keyframe should not invalidate the whole trajectory.
+            continue
         scales_.append(scale)
+    if not scales_:
+        raise ValueError("No keyframe has usable depth for metric scale estimation")
     scale = np.median(scales_)
     
     # convert to metric-scale camera extrinsics: R_wc, T_wc

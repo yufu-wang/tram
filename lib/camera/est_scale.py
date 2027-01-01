@@ -56,30 +56,39 @@ def est_scale_gmof(slam_depth, pred_depth, lr=1, sigma=0.5, iters=500, msk=None)
     return scale
 
 
+class InvalidDepthError(ValueError):
+    """The keyframe cannot provide a metric scale from its depth pairs."""
+
+
 def est_scale_hybrid(slam_depth, pred_depth, sigma=0.5, msk=None, 
                      far_thresh=10):
-    """ Depth-align by iterative + robust least-square """
+    """Align positive depth pairs below far_thresh by iterative median and BFGS."""
     if msk is None:
         msk = np.zeros_like(pred_depth)
     else:
         msk = cv2.resize(msk, (pred_depth.shape[1], pred_depth.shape[0]))
 
-    # Stage 1: Iterative steps
-    s = pred_depth / slam_depth
+    # Reject invalid depth pairs before division so they cannot poison the
+    # initial median, even when the offending pixel is later masked out.
+    valid = ((msk < 0.5) & np.isfinite(slam_depth) & (slam_depth > 0)
+             & np.isfinite(pred_depth) & (pred_depth > 0) & (pred_depth < far_thresh))
+    if not valid.any():
+        raise InvalidDepthError("No valid depth pairs for scale initialization")
+    slam_depth = slam_depth[valid]
+    pred_depth = pred_depth[valid]
+    ratios = pred_depth / slam_depth
 
-    robust = (msk<0.5) * (0<pred_depth) * (pred_depth<10)
-    s_est = s[robust]
-    scale = np.median(s_est)
+    # Stage 1: Iterative steps
+    scale = np.median(ratios)
 
     for _ in range(10):
-        slam_depth_0 = slam_depth * scale
-        robust = (msk<0.5) * (0<slam_depth_0) * (slam_depth_0<far_thresh) * (0<pred_depth) * (pred_depth<far_thresh)
-        s_est = s[robust]
-        scale = np.median(s_est)
-
+        scaled_depth = slam_depth * scale
+        robust = (scaled_depth > 0) & (scaled_depth < far_thresh)
+        if not robust.any():
+            raise InvalidDepthError("No valid depth pairs within the scale threshold")
+        scale = np.median(ratios[robust])
 
     # Stage 2: Robust optimization
-    robust = (msk<0.5) * (0<slam_depth_0) * (slam_depth_0<far_thresh) * (0<pred_depth) * (pred_depth<far_thresh)
     pm = torch.from_numpy(pred_depth[robust])
     sm = torch.from_numpy(slam_depth[robust])
 
@@ -92,6 +101,8 @@ def est_scale_hybrid(slam_depth, pred_depth, sigma=0.5, msk=None,
     result = minimize(f, x0,  method='bfgs')
     scale = result.x.detach().cpu().item()
 
+    if not np.isfinite(scale) or scale <= 0:
+        raise InvalidDepthError("Invalid scale from depth alignment")
     return scale
 
 
