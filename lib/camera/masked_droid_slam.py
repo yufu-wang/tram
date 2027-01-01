@@ -119,31 +119,9 @@ def run_slam(imagedir, masks=None, calib=None, depth=None):
 def search_focal_length(img_folder, masks=None, stride=10, max_frame=50,
                         low=500, high=1500, step=100):
     """ Search for a good focal length by SLAM reprojection error """
-    if masks is not None:
-        masks = masks[::stride]
-        masks = masks[:max_frame]
-        img_msks, conf_msks = preprocess_masks(img_folder, masks)
-        input_msks = (img_msks, conf_msks)
-    else:
-        input_msks = None
-
-    # default estimate
-    calib = np.array(est_calib(img_folder))
-    best_focal = calib[0]
-    best_err = test_slam(img_folder, input_msks, 
-                         stride=stride, calib=calib, max_frame=max_frame)
-    
-    # search based on slam reprojection error
-    for focal in range(low, high, step):
-        calib[:2] = focal
-        err = test_slam(img_folder, input_msks, 
-                        stride=stride, calib=calib, max_frame=max_frame)
-
-        if err < best_err:
-            best_err = err
-            best_focal = focal
-
-    return best_focal
+    calib, _ = calibrate_intrinsics(img_folder, masks=masks, stride=stride,
+                                    max_frame=max_frame, low=low, high=high, step=step)
+    return calib[0]
 
 
 def calibrate_intrinsics(img_folder, masks=None, stride=10, max_frame=50,
@@ -172,13 +150,20 @@ def calibrate_intrinsics(img_folder, masks=None, stride=10, max_frame=50,
             print('The camera is likely static.')
             return calib, is_static
         
+        if not np.isfinite(best_err):
+            best_err = np.inf
         for focal in range(low, high, step):
             calib[:2] = focal
-            err, is_static = test_slam(img_folder, input_msks, 
-                                        stride=stride, calib=calib, max_frame=max_frame)
+            err, candidate_static = test_slam(img_folder, input_msks,
+                                              stride=stride, calib=calib, max_frame=max_frame)
+            # A trial with fewer than two keyframes has no reprojection error.
+            if candidate_static or not np.isfinite(err):
+                continue
             if err < best_err:
                 best_err = err
                 best_focal = focal
+        if not np.isfinite(best_err):
+            raise ValueError("No focal length produced a finite SLAM reprojection error")
         calib[0] = calib[1] = best_focal
 
         return calib, is_static
