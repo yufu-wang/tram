@@ -7,6 +7,7 @@ import torchvision
 from segment_anything import SamPredictor, sam_model_registry
 from pycocotools import mask as masktool
 
+from lib.utils.video import video2frames
 from lib.utils.utils_detectron2 import DefaultPredictor_Lazy
 from detectron2.config import LazyConfig
 from lib.pipeline.deva_track import get_deva_tracker, track_with_mask, flush_buffer
@@ -22,21 +23,6 @@ else:
             pass
         def __exit__(self, *args):
             pass
-
-
-def video2frames(vidfile, save_folder):
-    """ Convert input video to images """
-    count = 0
-    cap = cv2.VideoCapture(vidfile)
-    while(cap.isOpened()):
-        ret, frame = cap.read()
-        if ret == True:
-            cv2.imwrite(f'{save_folder}/{count:04d}.jpg', frame)
-            count += 1
-        else:
-            break
-    cap.release()
-    return count
 
 
 def detect_segment_track(imgfiles, out_path, thresh=0.5, min_size=None, 
